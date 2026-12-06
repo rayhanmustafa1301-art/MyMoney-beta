@@ -1,0 +1,432 @@
+<style>
+/* ===== SOSIAL: teman, profil orang lain, chat ===== */
+.fab.soc{background:var(--card);color:var(--accent);border:1px solid var(--stroke2);box-shadow:0 10px 26px -10px rgba(0,0,0,.5);--glow:color-mix(in srgb,var(--accent) 40%,transparent)}
+.fab .bdg{position:absolute;top:4px;right:4px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--out);color:#fff;font-size:11px;font-weight:800;font-style:normal;display:none;place-items:center}
+.fab .bdg.on{display:grid}
+.profile.socp{visibility:hidden;transition:transform .55s var(--ios),visibility 0s .55s}
+.profile.socp.open{visibility:visible;transition:transform .55s var(--ios),visibility 0s}
+.socp.col{display:flex;flex-direction:column}
+.socp .chead2 small{color:var(--muted)}
+.socp .chead2 .cbtn2{flex:none}
+.sflex{flex:1;min-height:0}
+.stabs{padding:10px 14px 0}
+.stabs .seg{margin-bottom:0}
+.mb{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 5px;margin-left:5px;border-radius:9px;background:var(--out);color:#fff;font-size:10.5px;font-weight:800;font-style:normal;vertical-align:1px}
+.srow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--card);border:1px solid var(--stroke);box-shadow:var(--shadow);width:100%}
+.srow .mid{flex:1;min-width:0}
+.srow .mid b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .mid small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.srow .unb{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:800;display:grid;place-items:center}
+.srow .sact{display:flex;gap:6px;flex:none}
+.btn-s.dng{color:var(--out);background:color-mix(in srgb,var(--out) 12%,transparent)}
+.btn-s:disabled{opacity:.5}
+.sbig{flex:1;min-width:120px;height:44px;border-radius:14px;font-weight:700;font-size:14.5px;text-align:center;background:var(--card2)}
+.sbig.pri{background:var(--accent);color:var(--on-accent)}
+.sbig.dng{color:var(--out);background:color-mix(in srgb,var(--out) 12%,transparent)}
+.sbig.sure{background:var(--out);color:#fff}
+.sbig:disabled{opacity:.5}
+.lvl{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:12px;font-weight:800;font-size:12.5px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.fk{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 10px 6px}
+.fk small{font-size:11px;color:var(--muted)}
+.fk.on small{color:var(--accent);font-weight:700}
+.tx.ro{position:relative;overflow:hidden}
+.mission.off{opacity:.45}
+.mission .ph{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--card2);font-size:18px;flex:none}
+.lockbox{text-align:center;padding:26px 16px;color:var(--muted);font-size:13.5px;line-height:1.55}
+.lockbox .e{font-size:34px;margin-bottom:6px}
+.dm .msg{user-select:text;-webkit-user-select:text}
+.dm .msg.me .time::after{content:" ✓";color:var(--faint)}
+.dm .msg.me.seen .time::after{content:" ✓✓";color:#34b7f1}
+.dm .msg.fail{opacity:.55}
+.dmh .avbtn{flex:none}
+.dmh b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:900px){ .profile.socp{box-shadow:-12px 0 40px rgba(0,0,0,.25)} }
+</style>
+<script>
+/* =========================================================
+   SOSIAL — memakai fungsi yang sudah ada di Index (api, toast, openSheet, avatar/bingkai, misi)
+   Server: Sosial.gs. Tidak mengubah logika dasar aplikasi.
+   ========================================================= */
+(function(){
+if (window.__SOC_LOADED) return; window.__SOC_LOADED = true;
+const g = id => document.getElementById(id);
+const SO = { tok:null, ver:'0', cards:{}, friends:[], incoming:[], outgoing:[], results:[], tab:'friends', q:'',
+  dmId:null, dmLoading:false, dmPeer:0, profId:null, unread:0, req:0, busy:false, timer:null, ready:false, qT:null };
+const nmOf = c => (c && (c.nama || c.username)) || 'Pengguna';
+const unOf = c => c && c.username ? '@' + c.username : '';
+const emsg = e => typeof errMsg === 'function' ? errMsg(e) : String((e && e.message) || e || 'Terjadi kesalahan');
+const oops = e => toast('⚠️ ' + emsg(e));
+const isOpen = id => g(id) && g(id).classList.contains('open');
+
+/* ---------- avatar & banner milik orang lain ---------- */
+function avaHTML(c, size, frId){
+  c = c || {}; const f = FRAME_MAP[frId || c.bingkai || 'none'] || FRAME_MAP.none; const a = String(c.avatar || ''); let inner;
+  if (a.indexOf('data:image') === 0) inner = '<div class="in"><img src="' + esc(a) + '" alt="" draggable="false"></div>';
+  else if (a.indexOf('emoji:') === 0) inner = '<div class="in emo">' + esc(a.slice(6)) + '</div>';
+  else inner = '<div class="in">' + esc(nmOf(c).charAt(0).toUpperCase()) + '</div>';
+  return '<span class="ava fr-' + f.id + ' ' + (f.id !== 'none' ? 'framed' : '') + '" style="--s:' + size + 'px">' + (f.under || '') +
+    (f.id !== 'none' ? '<span class="ring"></span>' : '') + inner + (f.over || '') + '</span>';
+}
+function bannerCss(b){
+  b = String(b || 'tema');
+  if (b.indexOf('data:image') === 0) return { cls:'', css:"background-image:url('" + b.replace(/'/g, '') + "')" };
+  const p = BANNERS[b] || BANNERS.tema;
+  return { cls:'anim', css:'background-image:' + p.css + ';' + (p.size ? 'background-size:' + p.size + ';animation:none' : '') };
+}
+function hhmm(t){ const d = new Date(t), hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  return dayDiff(new Date(), d) === 0 ? hm : d.getDate() + ' ' + BULAN[d.getMonth()].slice(0, 3) + ' ' + hm; }
+
+/* ---------- state kartu ---------- */
+function merge(cards){
+  Object.keys(cards || {}).forEach(id => { const n = cards[id], o = SO.cards[id] || {}, m = Object.assign({}, o, n);
+    if (n.same) m.avatar = o.avatar; delete m.same; SO.cards[id] = m; });
+}
+function known(){ const k = {}; Object.keys(SO.cards).forEach(id => { if (SO.cards[id].rev) k[id] = SO.cards[id].rev; }); return k; }
+function relOf(id){ return SO.friends.some(f => f.id === id) ? 'friend' : SO.incoming.indexOf(id) >= 0 ? 'received' : SO.outgoing.indexOf(id) >= 0 ? 'sent' : 'none'; }
+
+/* ---------- bangun UI sekali ---------- */
+const SVG_BACK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>';
+function build(){
+  if (g('socwin')) return;
+  g('stage').insertAdjacentHTML('beforeend', `
+  <div class="profile socp col" id="socwin" style="z-index:17">
+    <div class="chead2"><button class="cbtn2" id="socBack" aria-label="Tutup">${SVG_BACK}</button>
+      <div style="flex:1"><b>Teman</b><small id="socSub"></small></div>
+      <button class="cbtn2" id="socMe" aria-label="Profil publik saya" title="Profil publik saya">👤</button>
+      <button class="cbtn2" id="socCfg" aria-label="Pengaturan" title="Pengaturan sosial">⚙️</button></div>
+    <div class="stabs"><div class="seg" id="socSeg"><span class="pill"></span>
+      <button data-m="friends" class="on">Teman</button><button data-m="search">Cari</button><button data-m="req">Permintaan<i class="mb" id="mbReq" style="display:none"></i></button></div></div>
+    <div class="sflex"><div class="scroller sc"><div class="wrap pw" style="padding-top:14px"><div class="stack" id="socBody"></div></div></div></div>
+  </div>
+  <div class="profile socp" id="socprof" style="z-index:18">
+    <div class="pbar" id="spBar"><button class="cbtn" id="spBack">‹ Kembali</button><b class="t" id="spTitle">Profil</b><span style="width:84px"></span></div>
+    <div class="scroller sc" id="spScroll"><div class="wrap pw"><div class="stack" id="spStack"></div></div></div>
+  </div>
+  <div class="profile socp col dm" id="socdm" style="z-index:19">
+    <div class="chead2 dmh"><button class="cbtn2" id="dmBack" aria-label="Kembali">${SVG_BACK}</button>
+      <button class="avbtn" id="dmAva" data-a="prof" aria-label="Lihat profil"></button>
+      <div style="flex:1;min-width:0"><b id="dmName"></b><small id="dmUser"></small></div></div>
+    <div class="cbody sc" id="dmBody"></div>
+    <form class="cinput" id="dmForm"><textarea id="dmIn" rows="1" maxlength="500" placeholder="Tulis pesan…" autocomplete="off"></textarea>
+      <button class="send" type="submit" aria-label="Kirim"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg></button></form>
+  </div>`);
+  document.querySelector('.fabs').insertAdjacentHTML('afterbegin',
+    '<button class="fab soc press" id="fabSoc" aria-label="Teman & pesan" title="Teman & pesan"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9.5" r="2.6"/><path d="M17 14.2a5 5 0 0 1 4.5 5"/></svg><i class="bdg" id="socBdg"></i></button>');
+  g('fabSoc').onclick = () => openSoc('friends');
+  g('socBack').onclick = closeSoc; g('spBack').onclick = closeProf; g('dmBack').onclick = closeDm;
+  g('socMe').onclick = () => AUTH.user && openProf(AUTH.user.id);
+  g('socCfg').onclick = openCfg;
+  g('socSeg').querySelectorAll('button').forEach(b => b.onclick = () => { SO.tab = b.dataset.m; renderSoc(); });
+  g('socBody').addEventListener('click', delegate);
+  g('spStack').addEventListener('click', delegate);
+  g('dmAva').onclick = () => { if (SO.dmId) openProf(SO.dmId); };
+  g('spScroll').addEventListener('scroll', e => g('spBar').classList.toggle('solid', e.target.scrollTop > 130), { passive:true });
+  const inp = g('dmIn');
+  inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); g('dmForm').requestSubmit(); } });
+  g('dmForm').onsubmit = e => { e.preventDefault(); sendDm(); };
+}
+
+/* ---------- buka / tutup jendela ---------- */
+function openSoc(tab){
+  if (!HAS_GAS){ toast('Fitur teman butuh server (mode demo tidak mendukung)'); return; }
+  build(); if (tab) SO.tab = tab;
+  g('socwin').classList.add('open'); renderSoc(); loadFriends();
+  setTimeout(placePill, 80); setTimeout(placePill, 600);
+}
+function closeSoc(){ g('socwin').classList.remove('open'); }
+function closeProf(){ g('socprof').classList.remove('open'); SO.profId = null; }
+function closeDm(){ g('socdm').classList.remove('open'); SO.dmId = null; schedule(); }
+function closeAll(){ ['socdm','socprof','socwin'].forEach(id => g(id) && g(id).classList.remove('open')); SO.dmId = null; SO.profId = null; }
+document.addEventListener('keydown', e => {
+  const top = ['socdm','socprof','socwin'].find(isOpen); if (!top) return;
+  if (e.key === 'Escape'){
+    if (g('sheetwrap').classList.contains('open') || g('chat').classList.contains('open')) return;
+    e.stopImmediatePropagation(); if (top === 'socdm') closeDm(); else if (top === 'socprof') closeProf(); else closeSoc(); return; }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target.closest && e.target.closest('input,textarea,select'))) e.stopImmediatePropagation();
+}, true);
+
+/* ---------- panel teman ---------- */
+function placePill(){ const seg = g('socSeg'); if (!seg) return; const on = seg.querySelector('button.on'), p = seg.querySelector('.pill');
+  if (on && p){ p.style.left = on.offsetLeft + 'px'; p.style.width = on.offsetWidth + 'px'; } }
+function loadFriends(){
+  return api('socialFriends', known()).then(r => {
+    merge(r.cards); SO.friends = r.friends || []; SO.incoming = r.incoming || []; SO.outgoing = r.outgoing || [];
+    setBadges(SO.friends.reduce((a, f) => a + (f.unread || 0), 0), SO.incoming.length);
+    if (isOpen('socwin')) renderSoc();
+  }).catch(e => { if (isOpen('socwin')) oops(e); });
+}
+function setBadges(unread, req){
+  SO.unread = unread; SO.req = req; const b = g('socBdg'); if (!b) return;
+  const n = unread + req; b.textContent = n > 99 ? '99+' : n; b.classList.toggle('on', n > 0);
+  const mr = g('mbReq'); if (mr){ mr.textContent = req; mr.style.display = req ? '' : 'none'; placePill(); }
+}
+function renderSoc(){
+  const body = g('socBody'), t = SO.tab;
+  g('socSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === t)); placePill();
+  g('socSub').textContent = SO.friends.length + ' teman';
+  if (t === 'friends'){
+    body.innerHTML = SO.friends.length ? '<div class="list">' + SO.friends.map(rowFriend).join('') + '</div>'
+      : emptyBox('Belum ada teman.<br>Buka tab <b>Cari</b> lalu ketik username temanmu.', '👥');
+  } else if (t === 'search'){
+    if (!g('socQ')){
+      body.innerHTML = '<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="socQ" placeholder="Cari username…" maxlength="24" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></div><div class="list" id="socRes"></div>';
+      const q = g('socQ'); q.value = SO.q;
+      q.oninput = () => { q.value = q.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''); SO.q = q.value; clearTimeout(SO.qT); SO.qT = setTimeout(doSearch, 380); };
+    }
+    renderResults();
+  } else {
+    const inc = SO.incoming.map(id => rowReq(id, true)).join(''), out = SO.outgoing.map(id => rowReq(id, false)).join('');
+    body.innerHTML = (inc || out) ? (inc ? '<div class="sec" style="margin-top:4px"><h2>Masuk</h2></div><div class="list">' + inc + '</div>' : '') +
+      (out ? '<div class="sec"><h2>Terkirim</h2></div><div class="list">' + out + '</div>' : '') : emptyBox('Tidak ada permintaan pertemanan.', '📭');
+  }
+}
+function rowFriend(f){
+  const c = SO.cards[f.id] || { id:f.id };
+  return `<div class="srow press" data-a="dm" data-id="${f.id}"><span data-a="prof" data-id="${f.id}">${avaHTML(c, 48)}</span>
+    <div class="mid"><b>${esc(nmOf(c))}</b><small>${f.last ? esc(f.last) : esc(unOf(c))}</small></div>${f.unread ? '<span class="unb">' + f.unread + '</span>' : ''}</div>`;
+}
+function rowReq(id, incoming){
+  const c = SO.cards[id] || { id };
+  return `<div class="srow press" data-a="prof" data-id="${id}">${avaHTML(c, 44)}<div class="mid"><b>${esc(nmOf(c))}</b><small>${esc(unOf(c))}</small></div>
+    <div class="sact">${incoming ? `<button class="btn-s pri press" data-a="acc" data-id="${id}">Terima</button><button class="btn-s press" data-a="dec" data-id="${id}">Tolak</button>`
+      : `<button class="btn-s press" data-a="can" data-id="${id}">Batalkan</button>`}</div></div>`;
+}
+function doSearch(){
+  const q = SO.q; if (q.length < 2){ SO.results = []; renderResults(); return; }
+  api('socialSearch', q, known()).then(r => { if (q !== SO.q) return; merge(r.cards); SO.results = r.list || []; renderResults(); }).catch(oops);
+}
+function renderResults(){
+  const box = g('socRes'); if (!box) return;
+  if (SO.q.length < 2){ box.innerHTML = emptyBox('Ketik minimal 2 huruf username.', '🔎'); return; }
+  if (!SO.results.length){ box.innerHTML = emptyBox('Tidak ada pengguna dengan username itu.', '🔍'); return; }
+  box.innerHTML = SO.results.map(id => { const c = SO.cards[id] || { id }, r = relOf(id);
+    const act = r === 'friend' ? `<button class="btn-s pri press" data-a="dm" data-id="${id}">Pesan</button>`
+      : r === 'sent' ? '<button class="btn-s" disabled>Terkirim</button>'
+      : r === 'received' ? `<button class="btn-s pri press" data-a="acc" data-id="${id}">Terima</button>`
+      : `<button class="btn-s pri press" data-a="add" data-id="${id}">+ Tambah</button>`;
+    return `<div class="srow press" data-a="prof" data-id="${id}">${avaHTML(c, 44)}<div class="mid"><b>${esc(nmOf(c))}</b><small>${esc(unOf(c))}</small></div><div class="sact">${act}</div></div>`; }).join('');
+}
+
+/* ---------- aksi (delegasi klik) ---------- */
+function delegate(e){
+  const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
+  const a = el.dataset.a, id = el.dataset.id;
+  if (a === 'prof') openProf(id); else if (a === 'dm') openDm(id);
+  else if (a === 'add') doAdd(id, el); else if (a === 'acc') doRespond(id, true, el); else if (a === 'dec') doRespond(id, false, el);
+  else if (a === 'can') doRemove(id, el, false);
+  else if (a === 'unf') confirmBtn(el, () => doRemove(id, el, true));
+}
+function afterChange(id){ loadFriends().then(() => { if (SO.profId === id && isOpen('socprof')) reloadProf(); }); }
+function doAdd(id, el){ el.disabled = true;
+  api('socialRequest', id).then(r => { toast(r === 'friend' ? '🎉 Kalian sekarang berteman' : '📨 Permintaan pertemanan terkirim'); afterChange(id); })
+    .catch(e => { el.disabled = false; oops(e); }); }
+function doRespond(id, ok, el){ el.disabled = true;
+  api('socialRespond', id, ok).then(() => { toast(ok ? '🎉 Pertemanan diterima' : 'Permintaan ditolak'); afterChange(id); })
+    .catch(e => { el.disabled = false; oops(e); }); }
+function doRemove(id, el, unfriend){ el.disabled = true;
+  api('socialRemove', id).then(() => { toast(unfriend ? 'Teman dihapus' : 'Permintaan dibatalkan'); if (SO.dmId === id) closeDm(); afterChange(id); })
+    .catch(e => { el.disabled = false; oops(e); }); }
+
+/* ---------- profil orang lain ---------- */
+function openProf(id){
+  if (SO.dmId) closeDm();
+  SO.profId = id; g('spStack').innerHTML = '<div class="skel" style="height:200px;margin:0 -16px 12px"></div><div class="skel"></div><div class="skel" style="height:90px"></div>';
+  g('spScroll').scrollTop = 0; g('spBar').classList.remove('solid'); g('socprof').classList.add('open');
+  api('socialProfile', id).then(p => { if (SO.profId === id) renderProf(p); }).catch(e => { oops(e); closeProf(); });
+}
+function reloadProf(){ const id = SO.profId; if (!id) return; api('socialProfile', id).then(p => { if (SO.profId === id) renderProf(p, true); }).catch(() => {}); }
+function renderProf(p, keepScroll){
+  const sc = g('spScroll').scrollTop;
+  const c = { id:p.id, username:p.username, nama:p.nama, avatar:p.avatar, bingkai:p.bingkai };
+  SO.cards[p.id] = Object.assign({}, SO.cards[p.id] || {}, c);
+  const b = bannerCss(p.banner), lv = p.level, done = new Set(p.done), fr = FRAME_MAP[p.bingkai] || FRAME_MAP.none;
+  const pct = Math.max(0, Math.min(100, (lv.xp - lv.cur) / Math.max(1, lv.next - lv.cur) * 100));
+  const since = p.since ? D(p.since) : null, frames = FRAMES.filter(f => f.id === 'dev' ? p.username === 'dev_ray' : (!f.m || done.has(f.m)));
+  let act = '';
+  if (p.rel === 'friend') act = `<button class="sbig pri press" data-a="dm" data-id="${p.id}">💬 Kirim pesan</button><button class="sbig dng press" data-a="unf" data-id="${p.id}">Hapus teman</button>`;
+  else if (p.rel === 'sent') act = `<button class="sbig press" data-a="can" data-id="${p.id}">Permintaan terkirim · Batalkan</button>`;
+  else if (p.rel === 'received') act = `<button class="sbig pri press" data-a="acc" data-id="${p.id}">Terima pertemanan</button><button class="sbig press" data-a="dec" data-id="${p.id}">Tolak</button>`;
+  else if (p.rel === 'none') act = `<button class="sbig pri press" data-a="add" data-id="${p.id}">➕ Tambah teman</button>`;
+  else act = '<p class="greet" style="width:100%;text-align:center">Ini tampilan profil publikmu, seperti yang dilihat temanmu.</p>';
+  let h = `<div class="banner ${b.cls}" style="${esc(b.css)}"></div>
+    <div class="pid"><div class="avbig">${avaHTML(c, 104)}</div><h2>${esc(p.nama)}</h2>
+      <p>${p.username ? '@' + esc(p.username) + ' · ' : ''}${since ? 'Mencatat sejak ' + BULAN[since.getMonth()] + ' ' + since.getFullYear() : 'Belum ada catatan'}</p>
+      <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><span class="lvl">⭐ Level ${lv.lv} · ${esc(lv.title)}</span><span class="rar ${rarCls(fr.rar)}" style="align-self:center">Bingkai ${fr.nama}</span></div>
+      <div class="bar" style="max-width:240px;margin:14px auto 4px"><i data-w="${pct}"></i></div><small class="greet">${lv.xp} / ${lv.next} XP</small></div>
+    <div class="card" style="display:flex;gap:8px;flex-wrap:wrap">${act}</div>
+    <div class="card pstats"><div><b>${p.stats.count}</b><small>Transaksi</small></div><div><b>${p.stats.best} 🔥</b><small>Streak terbaik</small></div><div><b>${done.size}/${MISI.length}</b><small>Misi selesai</small></div></div>
+    <div class="sec"><h2>Koleksi Bingkai</h2><small>${frames.length}/${FRAMES.length} terbuka</small></div>
+    <div class="card"><div class="hs">${frames.map(f => `<div class="fk ${f.id === p.bingkai ? 'on' : ''}">${avaHTML(c, 52, f.id)}<small>${f.nama}</small></div>`).join('')}</div></div>
+    <div class="sec"><h2>Pencapaian</h2><small>${done.size}/${MISI.length}</small></div>
+    <div class="card" style="padding:6px 8px">${MISI.map(m => { const f = FRAMES.find(x => x.m === m.id), ok = done.has(m.id);
+      return `<div class="mission ${ok ? '' : 'off'}">${ok ? avaHTML(c, 42, f.id) : '<span class="ph">🔒</span>'}<div class="mid"><b>${m.nama}</b><small>${m.desc}</small>${ok ? `<span class="ok">✓ Selesai · Bingkai ${f.nama}</span>` : ''}</div><span class="rar ${rarCls(f.rar)}">${f.rar}</span></div>`; }).join('')}</div>`;
+  const lock = (txt) => `<div class="card"><div class="lockbox"><div class="e">🔒</div>${txt}</div></div>`;
+  if (p.lock && p.lock.all) h += '<div class="sec"><h2>Keuangan</h2></div>' + lock('Saldo dan riwayat transaksi hanya terlihat oleh teman.<br>Tambahkan sebagai teman dulu ya.');
+  else {
+    h += '<div class="sec"><h2>Saldo & Ringkasan</h2></div>';
+    if (p.saldo){ const s = p.saldo, sel = s.bulan.masuk - s.bulan.keluar;
+      h += `<div class="card hero" style="position:relative;overflow:hidden"><div class="row"><span class="lbl">Total saldo</span></div><div class="big">${rpN(s.total)}</div>
+        <div class="wchips">${DOMPET.map(([d, e]) => `<span class="wchip">${e} ${d} <b>${short((s.wallets || {})[d] || 0)}</b></span>`).join('')}<span class="wchip">🐷 Tabungan <b>${short(s.tabungan)}</b></span></div></div>
+        <div class="grid2"><div class="card mini"><div class="ic" style="background:color-mix(in srgb,var(--in) 16%,transparent);color:var(--in)">↓</div><div class="t">Pemasukan bulan ini</div><div class="v pos">${rp(s.bulan.masuk)}</div></div>
+        <div class="card mini"><div class="ic" style="background:color-mix(in srgb,var(--out) 16%,transparent);color:var(--out)">↑</div><div class="t">Pengeluaran bulan ini</div><div class="v neg">${rp(s.bulan.keluar)}</div><small>selisih ${rpS(sel, Math.sign(sel))}</small></div></div>`;
+      if (s.targets && s.targets.length) h += '<div class="card"><div class="chead"><h3>🎯 Target Tabungan</h3></div>' + s.targets.map(t => { const q = t.target ? Math.min(100, t.terkumpul / t.target * 100) : 0;
+        return `<div class="goal"><div class="goalrow"><div class="ic">${esc(t.ikon)}</div><div class="mid"><b>${esc(t.nama)}</b><small>${rp(t.terkumpul)} dari ${rp(t.target)}</small></div><b style="font-size:13.5px;color:var(--accent)">${Math.round(q)}%</b></div><div class="bar"><i data-w="${q}" style="--c1:${q >= 100 ? 'var(--in)' : 'var(--accent)'}"></i></div></div>`; }).join('') + '</div>';
+    } else h += lock('Saldo disembunyikan oleh pemilik profil.');
+    h += '<div class="sec"><h2>Riwayat Transaksi</h2><small>terbaru</small></div>';
+    if (p.trx){ h += p.trx.length ? '<div class="list">' + p.trx.map(t => { const J = JENIS[t.jenis] || JENIS.pengeluaran;
+        return `<div class="tx ro" style="--c:${J.c}"><div class="ic">${ICON[t.kategori] || '💸'}</div><div class="mid"><b>${esc(t.ket || t.kategori)}</b><small>${esc(t.kategori)} · ${esc(t.dompet)}</small></div><div class="amt">${rpS(t.nominal, J.sign)}<small>${tglLabel(D(t.tanggal))}</small></div></div>`; }).join('') + '</div>'
+        : emptyBox('Belum ada transaksi.');
+    } else h += lock('Riwayat transaksi disembunyikan oleh pemilik profil.');
+  }
+  g('spStack').innerHTML = h; g('spTitle').textContent = p.nama;
+  g('spScroll').scrollTop = keepScroll ? sc : 0; animateBars(g('spStack'));
+}
+
+/* ---------- chat ---------- */
+function msgEl(m, tmp){
+  const el = document.createElement('div'); el.className = 'msg ' + (m.me ? 'me' : 'bot'); el.dataset.id = m.id; if (tmp) el.dataset.tmp = '1';
+  el.innerHTML = esc(m.text).replace(/\n/g, '<br>') + '<span class="time">' + hhmm(m.t) + '</span>'; return el;
+}
+function markSeen(){
+  const mine = Array.from(g('dmBody').querySelectorAll('.msg.me:not([data-tmp])'));
+  mine.forEach((el, i) => el.classList.toggle('seen', i < mine.length - SO.dmPeer));
+}
+function lastRealId(){ const l = Array.from(g('dmBody').querySelectorAll('.msg[data-id]:not([data-tmp])')); return l.length ? l[l.length - 1].dataset.id : null; }
+function toBottom(smooth){ const b = g('dmBody'); b.scrollTo({ top:b.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); }
+function openDm(id){
+  build(); if (SO.profId) { /* profil tetap terbuka di bawah */ }
+  SO.dmId = id; SO.dmPeer = 0; const c = SO.cards[id] || { id };
+  g('dmName').textContent = nmOf(c); g('dmUser').textContent = unOf(c); g('dmAva').innerHTML = avaHTML(c, 40); g('dmAva').dataset.id = id;
+  g('dmBody').innerHTML = ''; g('socdm').classList.add('open'); loadMsgs(true); schedule();
+  setTimeout(() => g('dmIn').focus(), 600);
+}
+function loadMsgs(first){
+  const id = SO.dmId; if (!id || SO.dmLoading) return; SO.dmLoading = true;
+  const body = g('dmBody');
+  api('socialMessages', id, first ? null : lastRealId()).then(r => {
+    if (SO.dmId !== id) return;
+    const near = body.scrollHeight - body.scrollTop - body.clientHeight < 140;
+    let added = 0;
+    (r.msgs || []).forEach(m => { if (!body.querySelector('[data-id="' + m.id + '"]')){ body.appendChild(msgEl(m)); added++; } });
+    SO.dmPeer = r.peerUnread || 0; markSeen();
+    if (first) toBottom(false); else if (added && near) toBottom(true);
+    if (first && !body.children.length) body.innerHTML = '<div class="empty"><div class="e">👋</div>Belum ada pesan. Sapa duluan!</div>';
+    if (added) { const em = body.querySelector('.empty'); if (em) em.remove(); }
+    loadFriends();
+  }).catch(e => { if (/berteman/i.test(emsg(e))){ toast('⚠️ ' + emsg(e)); closeDm(); } })
+    .finally(() => { SO.dmLoading = false; });
+}
+function sendDm(){
+  const inp = g('dmIn'), text = inp.value.trim(), id = SO.dmId; if (!text || !id) return;
+  inp.value = ''; inp.style.height = ''; const body = g('dmBody'); const em = body.querySelector('.empty'); if (em) em.remove();
+  const tmp = { id:'tmp' + Date.now(), me:true, text:text, t:Date.now() }, el = msgEl(tmp, true); body.appendChild(el); toBottom(true);
+  api('socialSend', id, text).then(m => { el.remove();
+    if (SO.dmId === id && !body.querySelector('[data-id="' + m.id + '"]')) body.appendChild(msgEl(m));
+    SO.dmPeer++; markSeen(); toBottom(true); })
+    .catch(e => { el.classList.add('fail'); oops(e); });
+}
+
+/* ---------- pengaturan sosial ---------- */
+function openCfg(){
+  const u = AUTH.user || {}, on = k => S.settings[k] !== '0';
+  openSheet(`<h3>Pengaturan Sosial</h3>
+    ${u.username ? `<p class="greet">Username kamu <b>@${esc(u.username)}</b>. Teman mencarimu dengan username ini.</p>`
+      : `<p class="greet">Akun Google belum punya username, jadi belum bisa ditemukan teman.</p><label class="fl">Buat username</label><input class="inp" id="scU" maxlength="24" autocapitalize="none" placeholder="huruf kecil, angka, . atau _"><p class="aerr" id="scE"></p><button class="primary press" id="scUS">Simpan username</button>`}
+    <label class="fl">Yang bisa dilihat temanmu</label>
+    <label class="chk"><input type="checkbox" id="scS" ${on('shareSaldo') ? 'checked' : ''}><span class="box"></span><span>Saldo & ringkasan bulan<small>Total saldo, dompet, tabungan, target</small></span></label>
+    <label class="chk"><input type="checkbox" id="scT" ${on('shareTrx') ? 'checked' : ''}><span class="box"></span><span>Riwayat transaksi<small>30 transaksi terbaru</small></span></label>
+    <p class="foot" style="text-align:left;line-height:1.5">Hanya teman (yang sudah saling menerima) yang bisa melihat bagian di atas. Nama, foto, banner, level, dan pencapaian terlihat oleh semua pengguna.</p>`, s => {
+    s.querySelector('#scS').onchange = e => saveSetting('shareSaldo', e.target.checked ? '1' : '0');
+    s.querySelector('#scT').onchange = e => saveSetting('shareTrx', e.target.checked ? '1' : '0');
+    const b = s.querySelector('#scUS'); if (b){ const U = s.querySelector('#scU'); U.oninput = () => U.value = U.value.toLowerCase().replace(/[^a-z0-9_.]/g, '');
+      b.onclick = () => { s.querySelector('#scE').textContent = ''; b.disabled = true;
+        api('socialSetUsername', U.value).then(n => { AUTH.user.username = n; closeSheet(); toast('✅ Username @' + n + ' disimpan'); })
+          .catch(e => { b.disabled = false; s.querySelector('#scE').textContent = emsg(e); }); }; }
+  });
+}
+
+/* ---------- polling ringan ---------- */
+function schedule(){ clearTimeout(SO.timer); SO.timer = setTimeout(tick, SO.dmId ? 3000 : 15000); }
+function reset(){ closeAll(); SO.ver = '0'; SO.cards = {}; SO.friends = []; SO.incoming = []; SO.outgoing = []; SO.results = []; SO.q = ''; SO.tab = 'friends'; SO.ready = false; SO.unread = 0; SO.req = 0; setBadges(0, 0); }
+function tick(){
+  if (!AUTH.token || !AUTH.user || !HAS_GAS){ if (SO.tok){ SO.tok = null; reset(); } schedule(); return; }
+  if (SO.tok !== AUTH.token){ if (SO.tok) reset(); SO.tok = AUTH.token; build(); }
+  if (document.hidden || SO.busy){ schedule(); return; }
+  SO.busy = true;
+  api('socialPoll', SO.ver).then(r => {
+    if (r.same) return;
+    const prev = SO.unread, ready = SO.ready; SO.reqPrev = SO.reqPrev || 0; SO.ver = r.v; SO.ready = true; setBadges(r.unread, r.req);
+    if (ready && r.unread > prev && !SO.dmId && !isOpen('socwin')) toast('💬 Ada pesan baru');
+    if (ready && r.req > SO.reqPrev && !isOpen('socwin')) toast('👥 Permintaan pertemanan baru');
+    SO.reqPrev = r.req;
+    if (isOpen('socwin')) loadFriends();
+    if (SO.dmId) loadMsgs(false);
+  }).catch(() => {}).finally(() => { SO.busy = false; schedule(); });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ clearTimeout(SO.timer); tick(); } });
+
+/* ---------- sambungan ke profil sendiri (satu baris tambahan, tanpa mengubah renderProfile asli) ---------- */
+const _renderProfile = window.renderProfile;
+if (typeof _renderProfile === 'function'){
+  window.renderProfile = function(){
+    _renderProfile.apply(this, arguments);
+    const out = g('rOut');
+    if (out && !g('rSoc')){
+      out.insertAdjacentHTML('beforebegin', '<button class="row press" id="rSoc"><span class="ic" style="background:#5e5ce6">👥</span><span>Teman & pesan</span><b class="chev">›</b></button>');
+      g('rSoc').onclick = () => openSoc('friends');
+    }
+  };
+}
+
+build(); setTimeout(tick, 1500);
+})();
+</script>
+<style>
+/* ===== DEVELOPER (dev_ray): bingkai eksklusif "Developer" ===== */
+.r-developer{color:#fff;background:linear-gradient(90deg,#00f0ff,#7c3aed,#ff2bd6,#ffd60a,#00f0ff);background-size:300%;animation:shim 3s linear infinite}
+@keyframes devhue{to{filter:hue-rotate(360deg)}}
+@keyframes devhueb{from{filter:blur(calc(var(--s)*.1)) hue-rotate(0)}to{filter:blur(calc(var(--s)*.1)) hue-rotate(360deg)}}
+@keyframes devwave{0%{transform:scale(1);opacity:.85}100%{transform:scale(1.95);opacity:0}}
+@keyframes devglitch{0%,86%,100%{transform:translate(0,0);text-shadow:0 0 8px #00f0ff,0 0 16px #7c3aed}88%{transform:translate(-2px,1px);text-shadow:2px 0 #ff2bd6,-2px 0 #00f0ff}91%{transform:translate(2px,-1px);text-shadow:-2px 0 #ff2bd6,2px 0 #00f0ff}94%{transform:translate(0,0);text-shadow:0 0 12px #fff,0 0 22px #00f0ff}}
+@keyframes devfloat{0%,100%{translate:-50% 0}50%{translate:-50% -14%}}
+@keyframes devbreath{0%,100%{scale:.96;opacity:.55}50%{scale:1.14;opacity:1}}
+.fr-dev .ring{background:conic-gradient(from 0deg,#00f0ff,#7c3aed,#ff2bd6,#ffd60a,#00ff9d,#00f0ff);animation:spin 2.2s linear infinite,devhue 5s linear infinite}
+.fr-dev .aura{inset:-14%;background:conic-gradient(#00f0ff,#7c3aed,#ff2bd6,#ffd60a,#00f0ff);opacity:.85;animation:spin 4s linear infinite reverse,devhueb 6s linear infinite,devbreath 2.4s ease-in-out infinite}
+.fr-dev .rays{inset:-62%;background:repeating-conic-gradient(rgba(0,240,255,.55) 0 4deg,transparent 4deg 12deg,rgba(255,43,214,.45) 12deg 16deg,transparent 16deg 30deg);animation:spin 18s linear infinite,devhue 8s linear infinite}
+.fr-dev .dvwave{position:absolute;inset:0;border-radius:50%;z-index:1;border:2px solid #00f0ff;box-shadow:0 0 10px #00f0ff,inset 0 0 10px #7c3aed;animation:devwave 2.6s ease-out infinite}
+.fr-dev .dvwave.w2{animation-delay:1.3s;border-color:#ff2bd6;box-shadow:0 0 10px #ff2bd6,inset 0 0 10px #7c3aed}
+.fr-dev .dvdash{position:absolute;inset:-13%;border-radius:50%;z-index:5;pointer-events:none;border:1.5px dashed rgba(0,240,255,.9);animation:spin 10s linear infinite reverse,devhue 5s linear infinite}
+.fr-dev .dvarc{position:absolute;inset:-22%;border-radius:50%;z-index:5;pointer-events:none;border:calc(var(--s)*.03) solid transparent;border-top-color:#ff2bd6;border-bottom-color:#00f0ff;filter:drop-shadow(0 0 6px #7c3aed);animation:spin 3.2s linear infinite}
+.fr-dev .orbit{animation-duration:5s}
+.fr-dev .orbit i{border-radius:2px;background:#00f0ff;box-shadow:0 0 10px #00f0ff;animation:devhue 4s linear infinite}
+.fr-dev .orbit.rev i{background:#ff2bd6;box-shadow:0 0 10px #ff2bd6}
+.fr-dev .deco.devtag{left:50%;bottom:-30%;font:800 calc(var(--s)*.26)/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:-.04em;color:#e6fdff;padding:calc(var(--s)*.02) calc(var(--s)*.08);border-radius:calc(var(--s)*.1);background:rgba(10,8,30,.82);border:1px solid rgba(0,240,255,.7);white-space:nowrap;animation:devfloat 2.2s ease-in-out infinite,devglitch 3.4s steps(1) infinite}
+.fr-dev .stars i{color:#e6fdff;text-shadow:0 0 8px #00f0ff,0 0 14px #ff2bd6}
+</style>
+<script>
+/* =========================================================
+   DEVELOPER (dev_ray): semua misi & bingkai terbuka + bingkai eksklusif "Developer".
+   Hanya ditambahkan di sisi tampilan; logika aplikasi lain tidak diubah.
+   ========================================================= */
+(function(){
+  const DEV_USER = 'dev_ray';
+  const isDev = () => { try { return !!(AUTH && AUTH.user && AUTH.user.username === DEV_USER); } catch (e) { return false; } };
+  const DEVF = { id:'dev', nama:'Developer', rar:'Developer',
+    under:'<span class="rays"></span><span class="aura"></span><span class="dvwave"></span><span class="dvwave w2"></span>',
+    over:'<span class="dvarc"></span><span class="dvdash"></span><span class="orbit"><i></i><i></i><i></i></span><span class="orbit rev"><i></i><i></i></span><span class="deco devtag">&lt;/&gt;</span>' +
+      ST(4, SP) };
+  FRAME_MAP.dev = DEVF; // agar bingkai ini tampil di profil yang dilihat teman
+  function sync(){
+    const i = FRAMES.indexOf(DEVF);
+    if (isDev()){ if (i < 0) FRAMES.push(DEVF); }
+    else if (i >= 0) FRAMES.splice(i, 1);
+  }
+  const _ms = window.missionState;
+  window.missionState = function(){
+    const r = _ms.apply(this, arguments); sync();
+    if (isDev()) MISI.forEach(m => r.all.add(m.id)); // semua misi selesai, semua bingkai terbuka
+    return r;
+  };
+})();
+</script>
